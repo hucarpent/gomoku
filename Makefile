@@ -9,10 +9,10 @@ LDFLAGS		= -L/opt/homebrew/lib -lsfml-graphics -lsfml-window -lsfml-system \
 SRCS_DIR	= srcs
 OBJS_DIR	= objs
 
-SRCS		= main.cpp Game.cpp Goban.cpp Engine.cpp
+SRCS		= main.cpp Gui.cpp Game.cpp Goban.cpp Engine.cpp
 OBJS		= $(addprefix $(OBJS_DIR)/, $(SRCS:.cpp=.o))
 
-DEPS		= includes/Goban.hpp includes/Engine.hpp includes/Game.hpp
+DEPS		= includes/Goban.hpp includes/Engine.hpp includes/Game.hpp includes/Gui.hpp
 
 all: $(NAME)
 
