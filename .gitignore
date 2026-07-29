@@ -1,0 +1,6 @@
+objs/
+Gomoku
+*.o
+*.dSYM
+.vscode
+.DS_Store
