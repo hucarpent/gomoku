@@ -215,7 +215,8 @@ void Gui::drawMenu(const MenuLayout& m, PType black, PType white) {
                (unsigned)std::clamp(h * 0.023f, 13.f, 22.f), col::dim);
     centerText("Black", w / 2.f, m.blackY, (unsigned)m.labelFont, col::ink);
     disc(m.black.human.position.x - m.black.human.size.y * 0.55f,
-         m.black.human.position.y + m.black.human.size.y / 2.f, m.black.human.size.y * 0.28f, col::blackStone);
+         m.black.human.position.y + m.black.human.size.y / 2.f, m.black.human.size.y * 0.28f,
+         col::blackStone, 1.f, col::stoneEdge);
     switchControl(m.black, black, (unsigned)m.segFont);
     centerText("White", w / 2.f, m.whiteY, (unsigned)m.labelFont, col::ink);
     disc(m.white.human.position.x - m.white.human.size.y * 0.55f,
