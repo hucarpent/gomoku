@@ -50,6 +50,31 @@ int Engine::evaluate(const Goban& g, int forPlayer) const {
     // A fork: two major threats at once (four + open three, etc.) can't be answered in one move.
     if (fours[forPlayer] + openThrees[forPlayer] >= 2) score += FORK_BONUS;
     if (fours[opp] + openThrees[opp] >= 2) score -= FORK_BONUS;
+
+    // ---- Dynamic part: phase-adaptive weighting ----
+    // The evaluation adapts to how far both players' past moves have taken the game
+    // (n = stones on the board). In the opening we reward central control (more winning
+    // lines pass through the centre); this bonus fades to zero as the board fills, so
+    // in the middlegame the concrete threats above dominate. The SAME position is thus
+    // weighed differently depending on the game's progress.
+    int n = 0;
+    for (int p = 0; p < AREA; ++p) n += (g.cells[p] != EMPTY);
+    int phase = 16 - n; // > 0 only during the opening
+    if (phase > 0) {
+        int center = N / 2;
+        long control = 0;
+        for (int p = 0; p < AREA; ++p) {
+            int c = g.cells[p];
+            if (!c) continue;
+            int x = p % N, y = p / N;
+            int dxc = x < center ? center - x : x - center;
+            int dyc = y < center ? center - y : y - center;
+            int cv = (center - dxc) + (center - dyc); // 0 at a corner, highest at the centre
+            control += (c == forPlayer) ? cv : -cv;
+        }
+        score += (long)phase * control / 4; // gentle opening nudge, never overrides a real threat
+    }
+
     if (score > WIN_SCORE - 1) score = WIN_SCORE - 1;
     if (score < -(WIN_SCORE - 1)) score = -(WIN_SCORE - 1);
     return (int)score;
@@ -87,6 +112,27 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
     }
     if (fours[player] + openThrees[player] >= 2) t.myLines += FORK_BONUS;
     if (fours[opp] + openThrees[opp] >= 2) t.oppLines += FORK_BONUS;
+
+    // Dynamic part: phase-adaptive central control (see evaluate()).
+    int n = 0;
+    for (int p = 0; p < AREA; ++p) n += (g.cells[p] != EMPTY);
+    int phase = 16 - n;
+    if (phase > 0) {
+        int center = N / 2;
+        long control = 0;
+        for (int p = 0; p < AREA; ++p) {
+            int c = g.cells[p];
+            if (!c) continue;
+            int x = p % N, y = p / N;
+            int dxc = x < center ? center - x : x - center;
+            int dyc = y < center ? center - y : y - center;
+            int cv = (center - dxc) + (center - dyc);
+            control += (c == player) ? cv : -cv;
+        }
+        long dyn = (long)phase * control / 4;
+        if (dyn >= 0) t.myLines += (int)dyn; else t.oppLines += (int)(-dyn);
+    }
+
     t.total = (t.myLines + t.myCaptures) - (t.oppLines + t.oppCaptures);
     return t;
 }
