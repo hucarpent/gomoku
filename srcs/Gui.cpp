@@ -1,11 +1,26 @@
 #include "Gui.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
 namespace gk {
+
+namespace {
+
+std::filesystem::path executableDirectory() {
+    std::error_code error;
+    const auto executable = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (!error) return executable.parent_path();
+
+    const auto current = std::filesystem::current_path(error);
+    return error ? std::filesystem::path{"."} : current;
+}
+
+} // namespace
 
 // Neutral palette (white / gray / black), tuned to sit together as one system.
 namespace col {
@@ -41,11 +56,30 @@ static std::string fmtNodes(long n) {
 
 Gui::Gui() : window(sf::VideoMode({1180u, 820u}), "Gomoku") {
     window.setFramerateLimit(60);
-    for (const char* path : {"/System/Library/Fonts/Supplemental/Arial.ttf",
-                             "/System/Library/Fonts/Helvetica.ttc",
-                             "/System/Library/Fonts/SFNS.ttf",
-                             "/Library/Fonts/Arial.ttf"})
-        if (font_.openFromFile(path)) { haveFont_ = true; break; }
+
+    const std::array fontPaths{
+        executableDirectory() / GK_BUNDLED_FONT,
+        std::filesystem::path{"/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf"},
+        std::filesystem::path{"/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf"},
+        std::filesystem::path{"/usr/share/fonts/adwaita-sans-fonts/AdwaitaSans-Regular.ttf"},
+        std::filesystem::path{"/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"},
+        std::filesystem::path{"/usr/share/fonts/dejavu/DejaVuSans.ttf"},
+        std::filesystem::path{"/System/Library/Fonts/Supplemental/Arial.ttf"},
+        std::filesystem::path{"/System/Library/Fonts/Helvetica.ttc"},
+        std::filesystem::path{"/Library/Fonts/Arial.ttf"},
+    };
+
+    std::error_code error;
+    for (const auto& path : fontPaths) {
+        error.clear();
+        if (!std::filesystem::is_regular_file(path, error)) continue;
+        if (font_.openFromFile(path)) {
+            haveFont_ = true;
+            break;
+        }
+    }
+
+    if (!haveFont_) std::fprintf(stderr, "Warning: no usable font found; text rendering is disabled.\n");
 }
 
 sf::Vector2f Gui::size() const { return {(float)window.getSize().x, (float)window.getSize().y}; }
