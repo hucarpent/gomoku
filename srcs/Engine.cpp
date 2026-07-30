@@ -11,12 +11,21 @@ static int captureValue(int pairs) {
     return tbl[pairs];
 }
 
+// Extra static-heuristic terms, folded into evaluate's existing single scan.
+//  - CAP_THREAT: a pair that can be captured next move — an opportunity when it is
+//    the opponent's pair, a vulnerability when it is ours. (grid: "Potential captures")
+//  - FORK_BONUS: a double threat (e.g. a four AND an open three at once) the opponent
+//    cannot answer in one move. (grid: "Figures")
+constexpr int CAP_THREAT = 600;
+constexpr int FORK_BONUS = 300000;
+
 // Score the whole board from `forPlayer`'s point of view: every run of stones is
 // worth runValue(length, open ends), added for us and subtracted for the opponent,
 // plus the capture score.
 int Engine::evaluate(const Goban& g, int forPlayer) const {
     int opp = other(forPlayer);
     long score = captureValue(g.captures[forPlayer]) - captureValue(g.captures[opp]);
+    int fours[3] = {0, 0, 0}, openThrees[3] = {0, 0, 0}; // per-colour threat tally (figures)
     for (int a = 0; a < 4; ++a) {
         int dx = AX[a][0], dy = AX[a][1];
         for (int y = 0; y < N; ++y)
@@ -25,11 +34,29 @@ int Engine::evaluate(const Goban& g, int forPlayer) const {
                 if (c == EMPTY || g.at(x - dx, y - dy) == c) continue; // not a run start
                 int ex = x, ey = y, len = 1;
                 while (g.at(ex + dx, ey + dy) == c) { ex += dx; ey += dy; ++len; }
-                int open = (g.at(x - dx, y - dy) == EMPTY) + (g.at(ex + dx, ey + dy) == EMPTY);
+                int beforeCell = g.at(x - dx, y - dy), afterCell = g.at(ex + dx, ey + dy);
+                int open = (beforeCell == EMPTY) + (afterCell == EMPTY);
                 int v = runValue(len, open);
                 score += (c == forPlayer) ? v : -v;
+
+                // Figures: remember live fours and open threes, to detect forks below.
+                if (len == 4 && open >= 1) ++fours[c];
+                else if (len == 3 && open == 2) ++openThrees[c];
+
+                // Potential captures: an isolated pair flanked by (enemy, empty) can be
+                // captured next move — opportunity if it's the opponent's, danger if ours.
+                if (len == 2) {
+                    int e = other(c);
+                    bool capturable = (beforeCell == e && afterCell == EMPTY) ||
+                                      (beforeCell == EMPTY && afterCell == e);
+                    if (capturable) score += (c == forPlayer) ? -CAP_THREAT : CAP_THREAT;
+                }
             }
     }
+    // Two or more major threats at once = a fork the opponent can't parry in one move.
+    if (fours[forPlayer] + openThrees[forPlayer] >= 2) score += FORK_BONUS;
+    if (fours[opp] + openThrees[opp] >= 2) score -= FORK_BONUS;
+
     if (score > WIN_SCORE - 1) score = WIN_SCORE - 1;
     if (score < -(WIN_SCORE - 1)) score = -(WIN_SCORE - 1);
     return (int)score;
@@ -40,6 +67,7 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
     int opp = other(player);
     t.myCaptures = captureValue(g.captures[player]);
     t.oppCaptures = captureValue(g.captures[opp]);
+    int fours[3] = {0, 0, 0}, openThrees[3] = {0, 0, 0};
     for (int a = 0; a < 4; ++a) {
         int dx = AX[a][0], dy = AX[a][1];
         for (int y = 0; y < N; ++y)
@@ -48,11 +76,23 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
                 if (c == EMPTY || g.at(x - dx, y - dy) == c) continue;
                 int ex = x, ey = y, len = 1;
                 while (g.at(ex + dx, ey + dy) == c) { ex += dx; ey += dy; ++len; }
-                int open = (g.at(x - dx, y - dy) == EMPTY) + (g.at(ex + dx, ey + dy) == EMPTY);
+                int beforeCell = g.at(x - dx, y - dy), afterCell = g.at(ex + dx, ey + dy);
+                int open = (beforeCell == EMPTY) + (afterCell == EMPTY);
                 int v = runValue(len, open);
                 if (c == player) t.myLines += v; else t.oppLines += v;
+
+                if (len == 4 && open >= 1) ++fours[c];
+                else if (len == 3 && open == 2) ++openThrees[c];
+                if (len == 2) {
+                    int e = other(c);
+                    bool capturable = (beforeCell == e && afterCell == EMPTY) ||
+                                      (beforeCell == EMPTY && afterCell == e);
+                    if (capturable) { if (c == player) t.oppCaptures += CAP_THREAT; else t.myCaptures += CAP_THREAT; }
+                }
             }
     }
+    if (fours[player] + openThrees[player] >= 2) t.myLines += FORK_BONUS;
+    if (fours[opp] + openThrees[opp] >= 2) t.oppLines += FORK_BONUS;
     t.total = (t.myLines + t.myCaptures) - (t.oppLines + t.oppCaptures);
     return t;
 }
