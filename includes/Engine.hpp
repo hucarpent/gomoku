@@ -34,7 +34,7 @@ struct EvalTerms {
 class Engine {
 public:
     int maxDepth = 20;         // ceiling; iterative deepening usually stops earlier on time
-    double timeLimitMs = 500.0;
+    double timeLimitMs = 495.0; // stay safely under the 500ms limit
     int candidateRadius = 1;   // consider empty cells within this many cells of a stone
     int topK = 4;              // at interior nodes, search only the best K ordered moves
 

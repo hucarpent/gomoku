@@ -13,11 +13,27 @@ static void seq(Goban& g, std::initializer_list<std::pair<int,int>> moves, int f
 }
 
 int main() {
+    printf("========== HEURISTIC (capture rule) ==========\n");
+    {
+        Engine e;
+        // A BLACK pair flanked by WHITE with the far side empty can be captured next move.
+        Goban vuln; vuln.set(8, 9, WHITE); vuln.set(9, 9, BLACK); vuln.set(10, 9, BLACK);
+        // The same pair, but safe (both sides open, not flanked).
+        Goban safe; safe.set(9, 9, BLACK); safe.set(10, 9, BLACK);
+        check("a capturable own pair scores worse than a safe pair",
+              e.evaluate(vuln, BLACK) < e.evaluate(safe, BLACK));
+        // Opponent one capture from the 10-stone win, with our pair capturable -> near-losing.
+        Goban danger; danger.set(8, 9, WHITE); danger.set(9, 9, BLACK); danger.set(10, 9, BLACK);
+        danger.captures[WHITE] = 4;
+        check("our pair capturable while opponent is one capture from winning is near-losing",
+              e.evaluate(danger, BLACK) < -1000000);
+    }
+
     printf("========== TACTICS ==========\n");
     {   // win-in-1: BLACK has an open four, must complete the five
         Goban g;
         g.set(5,9,BLACK); g.set(6,9,BLACK); g.set(7,9,BLACK); g.set(8,9,BLACK);
-        Engine e; e.timeLimitMs = 500;
+        Engine e; e.timeLimitMs = 495;
         SearchResult r = e.search(g, BLACK);
         Undo u; g.play(r.x, r.y, BLACK, u);
         printf("  chose (%d,%d) score=%d depth=%d\n", r.x, r.y, r.score, r.depthReached);
@@ -27,7 +43,7 @@ int main() {
         Goban g;
         g.set(5,9,WHITE); g.set(6,9,WHITE); g.set(7,9,WHITE); g.set(8,9,WHITE);
         g.set(4,9,BLACK); // left end already blocked -> only (9,9) stops the win
-        Engine e; e.timeLimitMs = 500;
+        Engine e; e.timeLimitMs = 495;
         SearchResult r = e.search(g, BLACK);
         printf("  chose (%d,%d) score=%d depth=%d\n", r.x, r.y, r.score, r.depthReached);
         check("blocks the winning threat at (9,9)", r.x == 9 && r.y == 9);
@@ -38,7 +54,7 @@ int main() {
         Goban g;
         g.set(5,9,WHITE); g.set(6,9,WHITE); g.set(7,9,WHITE); g.set(8,9,WHITE); g.set(4,9,BLACK);
         g.set(2,2,BLACK); g.set(3,2,BLACK); g.set(2,3,BLACK); g.set(3,3,BLACK); g.set(4,4,BLACK);
-        Engine e; e.timeLimitMs = 500; e.topK = 6; e.candidateRadius = 1;
+        Engine e; e.timeLimitMs = 495; e.topK = 6; e.candidateRadius = 1;
         SearchResult r = e.search(g, BLACK);
         printf("  (topK=6) chose (%d,%d) score=%d depth=%d\n", r.x, r.y, r.score, r.depthReached);
         check("narrow search still blocks the four at (9,9)", r.x == 9 && r.y == 9);
@@ -47,7 +63,7 @@ int main() {
         Goban g;
         g.captures[BLACK] = 4;
         g.set(8,9,BLACK); g.set(9,9,WHITE); g.set(10,9,WHITE); // B plays (11,9) -> 5th pair, win
-        Engine e; e.timeLimitMs = 500;
+        Engine e; e.timeLimitMs = 495;
         SearchResult r = e.search(g, BLACK);
         Undo u; g.play(r.x, r.y, BLACK, u);
         printf("  chose (%d,%d) score=%d depth=%d  black_pairs=%d\n", r.x, r.y, r.score, r.depthReached, g.captures[BLACK]);
@@ -56,7 +72,7 @@ int main() {
 
     printf("\n========== SPEED / DEPTH in 0.5s ==========\n");
     auto bench = [](const char* label, Goban& g, int toMove) {
-        Engine e; e.timeLimitMs = 500; e.maxDepth = 20;
+        Engine e; e.timeLimitMs = 495; e.maxDepth = 20;
         SearchResult r = e.search(g, toMove);
         printf("  %-18s depth=%2d  nodes=%-9ld  %.1f ms  -> move (%d,%d) score=%d\n",
                label, r.depthReached, r.nodes, r.ms, r.x, r.y, r.score);

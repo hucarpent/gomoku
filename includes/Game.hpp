@@ -36,7 +36,7 @@ public:
 
     double aiAvgMs() const { return aiMoves ? aiTotalMs / aiMoves : 0.0; }
 
-    Game() { engine.timeLimitMs = 500.0; engine.maxDepth = 20; }
+    Game() { engine.timeLimitMs = 495.0; engine.maxDepth = 20; } // 495ms: stay safely under 500
 
     void reset();
     void setModes(PType black, PType white);

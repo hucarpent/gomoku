@@ -25,9 +25,20 @@ int Engine::evaluate(const Goban& g, int forPlayer) const {
                 if (c == EMPTY || g.at(x - dx, y - dy) == c) continue; // not a run start
                 int ex = x, ey = y, len = 1;
                 while (g.at(ex + dx, ey + dy) == c) { ex += dx; ey += dy; ++len; }
-                int open = (g.at(x - dx, y - dy) == EMPTY) + (g.at(ex + dx, ey + dy) == EMPTY);
+                int be = g.at(x - dx, y - dy), af = g.at(ex + dx, ey + dy);
+                int open = (be == EMPTY) + (af == EMPTY);
                 int v = runValue(len, open);
                 score += (c == forPlayer) ? v : -v;
+                // Capture rule: a lone pair flanked by an opponent on one side with the
+                // other side empty (opp,me,me,.  or  .,me,me,opp) can be captured next move.
+                if (len == 2) {
+                    int capturer = other(c);
+                    if ((be == EMPTY && af == capturer) || (be == capturer && af == EMPTY)) {
+                        int cp = g.captures[capturer];
+                        int threat = (captureValue(cp + 1) - captureValue(cp)) / 2; // half the capture it enables
+                        score += (capturer == forPlayer) ? threat : -threat;
+                    }
+                }
             }
     }
     if (score > WIN_SCORE - 1) score = WIN_SCORE - 1;
@@ -48,9 +59,18 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
                 if (c == EMPTY || g.at(x - dx, y - dy) == c) continue;
                 int ex = x, ey = y, len = 1;
                 while (g.at(ex + dx, ey + dy) == c) { ex += dx; ey += dy; ++len; }
-                int open = (g.at(x - dx, y - dy) == EMPTY) + (g.at(ex + dx, ey + dy) == EMPTY);
+                int be = g.at(x - dx, y - dy), af = g.at(ex + dx, ey + dy);
+                int open = (be == EMPTY) + (af == EMPTY);
                 int v = runValue(len, open);
                 if (c == player) t.myLines += v; else t.oppLines += v;
+                if (len == 2) { // capturable pair (see evaluate())
+                    int capturer = other(c);
+                    if ((be == EMPTY && af == capturer) || (be == capturer && af == EMPTY)) {
+                        int cp = g.captures[capturer];
+                        int threat = (captureValue(cp + 1) - captureValue(cp)) / 2;
+                        if (capturer == player) t.myCaptures += threat; else t.oppCaptures += threat;
+                    }
+                }
             }
     }
     t.total = (t.myLines + t.myCaptures) - (t.oppLines + t.oppCaptures);
