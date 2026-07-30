@@ -14,9 +14,12 @@ static int captureValue(int pairs) {
 // Score the whole board from `forPlayer`'s point of view: every run of stones is
 // worth runValue(length, open ends), added for us and subtracted for the opponent,
 // plus the capture score.
+constexpr int FORK_BONUS = 300000; // a double threat (four + open three) the opponent can't parry
+
 int Engine::evaluate(const Goban& g, int forPlayer) const {
     int opp = other(forPlayer);
     long score = captureValue(g.captures[forPlayer]) - captureValue(g.captures[opp]);
+    int fours[3] = {0, 0, 0}, openThrees[3] = {0, 0, 0}; // per-colour threat tally
     for (int a = 0; a < 4; ++a) {
         int dx = AX[a][0], dy = AX[a][1];
         for (int y = 0; y < N; ++y)
@@ -29,6 +32,9 @@ int Engine::evaluate(const Goban& g, int forPlayer) const {
                 int open = (be == EMPTY) + (af == EMPTY);
                 int v = runValue(len, open);
                 score += (c == forPlayer) ? v : -v;
+                // Fours and open threes, tallied to detect forks below.
+                if (len == 4 && open >= 1) ++fours[c];
+                else if (len == 3 && open == 2) ++openThrees[c];
                 // Capture rule: a lone pair flanked by an opponent on one side with the
                 // other side empty (opp,me,me,.  or  .,me,me,opp) can be captured next move.
                 if (len == 2) {
@@ -41,6 +47,9 @@ int Engine::evaluate(const Goban& g, int forPlayer) const {
                 }
             }
     }
+    // A fork: two major threats at once (four + open three, etc.) can't be answered in one move.
+    if (fours[forPlayer] + openThrees[forPlayer] >= 2) score += FORK_BONUS;
+    if (fours[opp] + openThrees[opp] >= 2) score -= FORK_BONUS;
     if (score > WIN_SCORE - 1) score = WIN_SCORE - 1;
     if (score < -(WIN_SCORE - 1)) score = -(WIN_SCORE - 1);
     return (int)score;
@@ -51,6 +60,7 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
     int opp = other(player);
     t.myCaptures = captureValue(g.captures[player]);
     t.oppCaptures = captureValue(g.captures[opp]);
+    int fours[3] = {0, 0, 0}, openThrees[3] = {0, 0, 0};
     for (int a = 0; a < 4; ++a) {
         int dx = AX[a][0], dy = AX[a][1];
         for (int y = 0; y < N; ++y)
@@ -63,6 +73,8 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
                 int open = (be == EMPTY) + (af == EMPTY);
                 int v = runValue(len, open);
                 if (c == player) t.myLines += v; else t.oppLines += v;
+                if (len == 4 && open >= 1) ++fours[c];
+                else if (len == 3 && open == 2) ++openThrees[c];
                 if (len == 2) { // capturable pair (see evaluate())
                     int capturer = other(c);
                     if ((be == EMPTY && af == capturer) || (be == capturer && af == EMPTY)) {
@@ -73,6 +85,8 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
                 }
             }
     }
+    if (fours[player] + openThrees[player] >= 2) t.myLines += FORK_BONUS;
+    if (fours[opp] + openThrees[opp] >= 2) t.oppLines += FORK_BONUS;
     t.total = (t.myLines + t.myCaptures) - (t.oppLines + t.oppCaptures);
     return t;
 }
