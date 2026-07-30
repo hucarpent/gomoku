@@ -324,7 +324,6 @@ void Gui::drawPanel(Game& g, const Layout& L, bool debug, double lastTurnMs, dou
     std::snprintf(sub, sizeof sub, "depth %d,  %s nodes", g.lastAiDepth, fmtNodes(g.lastAiNodes).c_str());
     statRow("AI LAST MOVE", g.aiMoves ? val : "-", g.aiMoves ? sub : "");
     std::snprintf(val, sizeof val, "%.0f ms", g.aiAvgMs());
-    std::snprintf(sub, sizeof sub, "over %d moves  (target < 500)", g.aiMoves);
     statRow("AI AVERAGE", g.aiMoves ? val : "-", g.aiMoves ? sub : "target < 500 ms");
     std::snprintf(val, sizeof val, "Black %d     White %d", g.board.captures[BLACK], g.board.captures[WHITE]);
     statRow("CAPTURES (pairs)", val, "5 pairs = win");
