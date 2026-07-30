@@ -263,18 +263,21 @@ void Gui::drawBoard(Game& g, const Layout& L, bool debug, std::vector<std::pair<
         disc(p.x, p.y, L.stoneR * 1.15f, sf::Color::Transparent, std::max(2.f, L.cell * 0.08f), col::marker);
     }
     if (debug) { // predicted line as faint numbered ghost stones
-        pv = g.predicted; // the AI's expected line from the current position (item 0 = next move)
-        int n = 0; // count of future (empty-cell) predicted moves drawn
+        // Build the displayable predicted line once: the moves whose cell is still empty
+        // on the board, in order. Store it back into `pv` so the side panel lists exactly
+        // the same moves with the same numbers as the ghost stones on the board.
+        std::vector<std::pair<int, int>> shown;
+        for (auto& m : g.predicted)
+            if (g.board.at(m.first, m.second) == EMPTY) shown.push_back(m);
+        pv = shown;
         for (size_t i = 0; i < pv.size(); ++i) {
-            if (g.board.at(pv[i].first, pv[i].second) != EMPTY) continue; // skip moves already on the board
             auto p = pix(pv[i].first, pv[i].second);
-            int who = (n % 2 == 0) ? g.toMove : other(g.toMove);
+            int who = (i % 2 == 0) ? g.toMove : other(g.toMove);
             disc(p.x, p.y, L.stoneR * 0.82f,
                  who == BLACK ? sf::Color(96, 99, 106, 225) : sf::Color(240, 242, 245, 205),
                  1.6f, sf::Color(170, 174, 182, 220)); // rim on both so the dark (black) ghost still reads
-            centerText(std::to_string(n + 1), p.x, p.y, (unsigned)std::max(9.f, L.stoneR * 0.9f),
+            centerText(std::to_string((int)i + 1), p.x, p.y, (unsigned)std::max(9.f, L.stoneR * 0.9f),
                        who == BLACK ? sf::Color(236, 237, 241) : sf::Color(38, 39, 43));
-            ++n;
         }
     }
 }
