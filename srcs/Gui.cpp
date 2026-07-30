@@ -263,12 +263,17 @@ void Gui::drawBoard(Game& g, const Layout& L, bool debug, std::vector<std::pair<
         disc(p.x, p.y, L.stoneR * 1.15f, sf::Color::Transparent, std::max(2.f, L.cell * 0.08f), col::marker);
     }
     if (debug) { // predicted line as faint numbered ghost stones
-        // Build the displayable predicted line once: the moves whose cell is still empty
-        // on the board, in order. Store it back into `pv` so the side panel lists exactly
-        // the same moves with the same numbers as the ghost stones on the board.
+        // Build the displayable predicted line once: moves whose cell is still empty on the
+        // board, in order, and each distinct cell only once (a line can revisit a cell after
+        // a capture, which would stack two ghost stones and hide the earlier number). Store
+        // it back into `pv` so the side panel lists exactly the same moves and numbers.
         std::vector<std::pair<int, int>> shown;
-        for (auto& m : g.predicted)
-            if (g.board.at(m.first, m.second) == EMPTY) shown.push_back(m);
+        for (auto& m : g.predicted) {
+            if (g.board.at(m.first, m.second) != EMPTY) continue;
+            bool already = false;
+            for (auto& s : shown) if (s == m) { already = true; break; }
+            if (!already) shown.push_back(m);
+        }
         pv = shown;
         for (size_t i = 0; i < pv.size(); ++i) {
             auto p = pix(pv[i].first, pv[i].second);
