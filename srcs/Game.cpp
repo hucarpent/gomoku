@@ -14,6 +14,7 @@ void Game::reset() {
     aiTotalMs = 0.0;
     aiMoves = 0;
     history.clear();
+    predicted.clear();
     pendingActive = false;
 }
 
@@ -77,6 +78,7 @@ bool Game::humanPlay(int x, int y) {
     Undo u;
     if (!board.play(x, y, toMove, u)) return false; // occupied or double-three
     commit(x, y, toMove, u, 0.0, 0, 0);
+    predicted.clear(); // a human move makes the previous prediction stale
     return true;
 }
 
@@ -90,8 +92,11 @@ void Game::aiPlay() {
     Undo u;
     if (r.x >= 0 && board.play(r.x, r.y, player, u)) {
         commit(r.x, r.y, player, u, r.ms, r.depthReached, r.nodes);
+        // The AI just played r.pv[0]; the rest is the expected line from here.
+        predicted.assign(r.pv.size() > 1 ? r.pv.begin() + 1 : r.pv.end(), r.pv.end());
         return;
     }
+    predicted.clear();
     // Safety net: if the search returned no usable move, take any legal one.
     for (int p = 0; p < AREA; ++p) {
         if (board.cells[p] != EMPTY) continue;
@@ -116,8 +121,10 @@ void Game::suggest() {
         lastAiMs = r.ms;
         lastAiDepth = r.depthReached;
         lastAiNodes = r.nodes;
+        predicted = r.pv; // suggestion is not played yet: item 0 is the suggested move
     } catch (...) {
         suggestX = suggestY = -1;
+        predicted.clear();
     }
 }
 

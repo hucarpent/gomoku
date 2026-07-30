@@ -263,7 +263,7 @@ void Gui::drawBoard(Game& g, const Layout& L, bool debug, std::vector<std::pair<
         disc(p.x, p.y, L.stoneR * 1.15f, sf::Color::Transparent, std::max(2.f, L.cell * 0.08f), col::marker);
     }
     if (debug) { // predicted line as faint numbered ghost stones
-        pv = g.engine.principalVariation(g.board, g.toMove, 10);
+        pv = g.predicted; // the AI's expected line from the current position (item 0 = next move)
         int n = 0; // count of future (empty-cell) predicted moves drawn
         for (size_t i = 0; i < pv.size(); ++i) {
             if (g.board.at(pv[i].first, pv[i].second) != EMPTY) continue; // skip moves already on the board

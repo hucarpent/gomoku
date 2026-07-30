@@ -32,6 +32,9 @@ public:
     double aiTotalMs = 0.0;           // running total of AI move times
     int aiMoves = 0;                  // number of AI moves played
     SearchResult lastSearch;          // most recent AI/suggest search (for the debug view)
+    // The AI's expected line FROM THE CURRENT POSITION (item 0 = the next move to play),
+    // so the debug view's "predicted line" never redraws a move that is already on the board.
+    std::vector<std::pair<int, int>> predicted;
     std::vector<MoveRec> history;
 
     double aiAvgMs() const { return aiMoves ? aiTotalMs / aiMoves : 0.0; }
