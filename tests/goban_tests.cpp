@@ -9,6 +9,25 @@ static void check(const char* name, bool cond) {
     if (cond) ++g_pass; else ++g_fail;
 }
 
+// Full-board reference for the board's incremental alignment score (Black's view).
+static long fullAlign(const Goban& g) {
+    long sum = 0;
+    for (int a = 0; a < 4; ++a) {
+        int dx = AX[a][0], dy = AX[a][1];
+        for (int y = 0; y < N; ++y)
+            for (int x = 0; x < N; ++x) {
+                int c = g.at(x, y);
+                if (c == EMPTY || g.at(x - dx, y - dy) == c) continue;
+                int ex = x, ey = y, len = 1;
+                while (g.at(ex + dx, ey + dy) == c) { ex += dx; ey += dy; ++len; }
+                int open = (g.at(x - dx, y - dy) == EMPTY) + (g.at(ex + dx, ey + dy) == EMPTY);
+                long v = runValue(len, open);
+                sum += (c == BLACK) ? v : -v;
+            }
+    }
+    return sum;
+}
+
 int main() {
     printf("========== T1: horizontal capture  B W W B  (the one StdGomoku6 failed) ==========\n");
     {
@@ -156,6 +175,34 @@ int main() {
         check("undo restores all four stones",
               g.at(10, 9) == WHITE && g.at(11, 9) == WHITE && g.at(9, 10) == WHITE && g.at(9, 11) == WHITE);
         check("undo restores capture count", g.captures[BLACK] == 0);
+    }
+
+    printf("\n========== T10: incremental alignment score == full scan (random play/undo) ==========\n");
+    {
+        Goban g;
+        unsigned seed = 2463534242u; // xorshift32
+        auto rnd = [&]() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; };
+        std::vector<Undo> stack;
+        int player = BLACK;
+        bool ok = true;
+        for (int i = 0; i < 6000 && ok; ++i) {
+            if (stack.empty() || rnd() % 3 != 0) { // usually play, sometimes undo
+                Undo u;
+                if (g.play(rnd() % N, rnd() % N, player, u)) {
+                    stack.push_back(u);
+                    player = other(player);
+                    if (g.alignmentScore() != fullAlign(g)) ok = false;
+                }
+            } else {
+                g.undo(stack.back());
+                stack.pop_back();
+                player = other(player);
+                if (g.alignmentScore() != fullAlign(g)) ok = false;
+            }
+        }
+        check("incremental score == full scan through ~thousands of moves (incl. captures)", ok);
+        while (!stack.empty()) { g.undo(stack.back()); stack.pop_back(); }
+        check("alignment score returns to 0 after full unwind", g.alignmentScore() == 0);
     }
 
     printf("\n================= %d passed, %d failed =================\n", g_pass, g_fail);

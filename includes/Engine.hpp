@@ -12,8 +12,7 @@
 // and cheap to walk (no board copies).
 namespace gk {
 
-constexpr int WIN_SCORE = 100000000; // heuristic stays well below this
-constexpr int INF = 1000000000;
+constexpr int INF = 1000000000; // WIN_SCORE lives in Goban.hpp (shared with the board scoring)
 
 struct SearchResult {
     int x = -1, y = -1;

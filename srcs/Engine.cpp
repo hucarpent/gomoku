@@ -31,16 +31,6 @@ static inline int capIdx(int c) { return c < 0 ? 0 : (c > 10 ? 10 : c); }
 
 // ---- static evaluation ---------------------------------------------------
 
-static int patternValue(int len, int open) {
-    if (len >= 5) return WIN_SCORE;
-    switch (len) {
-        case 4: return open == 2 ? 5000000 : open == 1 ? 100000 : 0;
-        case 3: return open == 2 ? 50000   : open == 1 ? 1000   : 0;
-        case 2: return open == 2 ? 500     : open == 1 ? 100    : 0;
-        case 1: return open == 2 ? 10      : 0;
-    }
-    return 0;
-}
 static int captureValue(int pairs) {
     if (pairs >= 5) return WIN_SCORE;
     static const int tbl[5] = {0, 800, 2400, 7000, 40000};
@@ -48,24 +38,11 @@ static int captureValue(int pairs) {
 }
 
 int Engine::evaluate(const Goban& g, int forPlayer) const {
-    long score = 0;
     int opp = other(forPlayer);
+    // Alignment part is maintained incrementally by the board (Black's point of view);
+    // flip it for White. Captures are cheap to add on the fly.
+    long score = (forPlayer == BLACK ? g.alignmentScore() : -g.alignmentScore());
     score += captureValue(g.captures[forPlayer]) - captureValue(g.captures[opp]);
-    for (int a = 0; a < 4; ++a) {
-        int dx = AX[a][0], dy = AX[a][1];
-        for (int y = 0; y < N; ++y) {
-            for (int x = 0; x < N; ++x) {
-                int c = g.at(x, y);
-                if (c == EMPTY) continue;
-                if (g.at(x - dx, y - dy) == c) continue;
-                int ex = x, ey = y, len = 1;
-                while (g.at(ex + dx, ey + dy) == c) { ex += dx; ey += dy; ++len; }
-                int open = (g.at(x - dx, y - dy) == EMPTY) + (g.at(ex + dx, ey + dy) == EMPTY);
-                int v = patternValue(len, open);
-                score += (c == forPlayer) ? v : -v;
-            }
-        }
-    }
     if (score > WIN_SCORE - 1) score = WIN_SCORE - 1;
     if (score < -(WIN_SCORE - 1)) score = -(WIN_SCORE - 1);
     return (int)score;
@@ -329,7 +306,7 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
                 int ex = x, ey = y, len = 1;
                 while (g.at(ex + dx, ey + dy) == c) { ex += dx; ey += dy; ++len; }
                 int open = (g.at(x - dx, y - dy) == EMPTY) + (g.at(ex + dx, ey + dy) == EMPTY);
-                int v = patternValue(len, open);
+                int v = runValue(len, open);
                 if (c == player) t.myLines += v; else t.oppLines += v;
             }
     }
