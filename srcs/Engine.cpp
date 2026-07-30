@@ -166,9 +166,13 @@ int Engine::alphabeta(int depth, int alpha, int beta, int player, int ply) {
         int x = pos % N, y = pos / N;
         Undo u;
         if (!board->play(x, y, player, u)) continue; // skip illegal (double-three)
-        int val = (board->isFiveWin(x, y, player) || board->isCaptureWin(player))
-                      ? WIN_SCORE - ply                // a win: prefer sooner
-                      : -alphabeta(depth - 1, -beta, -alpha, opp, ply + 1);
+        int val;
+        if (board->isFiveWin(x, y, player) || board->isCaptureWin(player)) {
+            val = WIN_SCORE - ply; // a win: prefer sooner
+            pvLen_[ply + 1] = 0;   // terminal move: nothing follows it in the PV
+        } else {
+            val = -alphabeta(depth - 1, -beta, -alpha, opp, ply + 1);
+        }
         board->undo(u);
 
         if (timedOut) return best > -INF ? best : val;

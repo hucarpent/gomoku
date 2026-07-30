@@ -264,14 +264,17 @@ void Gui::drawBoard(Game& g, const Layout& L, bool debug, std::vector<std::pair<
     }
     if (debug) { // predicted line as faint numbered ghost stones
         pv = g.engine.principalVariation(g.board, g.toMove, 10);
+        int n = 0; // count of future (empty-cell) predicted moves drawn
         for (size_t i = 0; i < pv.size(); ++i) {
+            if (g.board.at(pv[i].first, pv[i].second) != EMPTY) continue; // skip moves already on the board
             auto p = pix(pv[i].first, pv[i].second);
-            int who = (i % 2 == 0) ? g.toMove : other(g.toMove);
+            int who = (n % 2 == 0) ? g.toMove : other(g.toMove);
             disc(p.x, p.y, L.stoneR * 0.82f,
                  who == BLACK ? sf::Color(120, 123, 130, 150) : sf::Color(250, 250, 250, 185),
                  who == WHITE ? 1.f : 0.f, sf::Color(150, 150, 150, 160));
-            centerText(std::to_string((int)i + 1), p.x, p.y, (unsigned)std::max(9.f, L.stoneR * 0.9f),
+            centerText(std::to_string(n + 1), p.x, p.y, (unsigned)std::max(9.f, L.stoneR * 0.9f),
                        who == BLACK ? sf::Color(230, 230, 230) : sf::Color(45, 45, 45));
+            ++n;
         }
     }
 }
