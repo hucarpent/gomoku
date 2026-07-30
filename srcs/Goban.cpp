@@ -15,55 +15,6 @@ int runValue(int len, int open) {
     return 0;
 }
 
-// Signed run value of one whole line: (x,y) is the line's edge cell (its anchor),
-// (dx,dy) the axis. Walks the line summing runValue per maximal run (+Black, -White).
-long Goban::lineScore(int x, int y, int dx, int dy) const {
-    long sum = 0;
-    int cx = x, cy = y;
-    while (inb(cx, cy)) {
-        int c = cells[cy * N + cx];
-        if (c == EMPTY) { cx += dx; cy += dy; continue; }
-        int ex = cx, ey = cy, len = 1;
-        while (at(ex + dx, ey + dy) == c) { ex += dx; ey += dy; ++len; }
-        int open = (at(cx - dx, cy - dy) == EMPTY) + (at(ex + dx, ey + dy) == EMPTY);
-        long v = runValue(len, open);
-        sum += (c == BLACK) ? v : -v;
-        cx = ex + dx; cy = ey + dy;
-    }
-    return sum;
-}
-
-// Sum of lineScore over the distinct lines passing through the given changed cells.
-// A cell change only affects the (up to 4) lines through it, so a move's score delta
-// is (linesSum after) − (linesSum before) over just these lines.
-long Goban::linesSum(const int* changed, int n) const {
-    int axisOf[4 * (1 + 16)], anchorOf[4 * (1 + 16)], nk = 0;
-    for (int i = 0; i < n; ++i) {
-        int x = changed[i] % N, y = changed[i] / N;
-        for (int a = 0; a < 4; ++a) {
-            int dx = AX[a][0], dy = AX[a][1];
-            int sx = x, sy = y;
-            while (inb(sx - dx, sy - dy)) { sx -= dx; sy -= dy; } // walk to the line's edge
-            int anchor = sy * N + sx;
-            bool seen = false;
-            for (int j = 0; j < nk; ++j)
-                if (axisOf[j] == a && anchorOf[j] == anchor) { seen = true; break; }
-            if (!seen) { axisOf[nk] = a; anchorOf[nk] = anchor; ++nk; }
-        }
-    }
-    long sum = 0;
-    for (int j = 0; j < nk; ++j)
-        sum += lineScore(anchorOf[j] % N, anchorOf[j] / N, AX[axisOf[j]][0], AX[axisOf[j]][1]);
-    return sum;
-}
-
-void Goban::set(int x, int y, int c) {
-    int pos = y * N + x;
-    long before = linesSum(&pos, 1);
-    cells[pos] = (int8_t)c;
-    alignScore += linesSum(&pos, 1) - before;
-}
-
 // ---- make / undo ---------------------------------------------------------
 
 bool Goban::play(int x, int y, int player, Undo& u) {
@@ -72,45 +23,37 @@ bool Goban::play(int x, int y, int player, Undo& u) {
     if (!inb(x, y)) return false;
     int pos = y * N + x;
     if (cells[pos] != EMPTY) return false;
+
+    cells[pos] = (int8_t)player;
+    u.pos = pos;
     int opp = other(player);
 
-    // Detect captures first (read-only). A placed stone flanking an opponent PAIR
-    // (me opp opp me) removes it. Only the flanking player captures, so "moving into
-    // a capture" (completing your own pair between two enemies) is safe by construction.
-    int changed[1 + 16], nChanged = 0, capList[16], nCap = 0;
-    changed[nChanged++] = pos;
-    for (int a = 0; a < 4; ++a)
+    // Captures: a placed stone flanking an opponent PAIR (me opp opp me) removes it.
+    // Only the player who places the flanking stone captures — so "moving into a
+    // capture" (completing your own pair between two enemies) is safe by construction.
+    for (int a = 0; a < 4; ++a) {
         for (int s = -1; s <= 1; s += 2) {
             int dx = AX[a][0] * s, dy = AX[a][1] * s;
             if (at(x + dx, y + dy) == opp && at(x + 2 * dx, y + 2 * dy) == opp &&
                 at(x + 3 * dx, y + 3 * dy) == player) {
-                int p1 = (y + dy) * N + (x + dx), p2 = (y + 2 * dy) * N + (x + 2 * dx);
-                capList[nCap++] = p1; capList[nCap++] = p2;
-                changed[nChanged++] = p1; changed[nChanged++] = p2;
+                int p1 = (y + dy) * N + (x + dx);
+                int p2 = (y + 2 * dy) * N + (x + 2 * dx);
+                cells[p1] = EMPTY;
+                cells[p2] = EMPTY;
+                u.captured[u.nCaptured++] = p1;
+                u.captured[u.nCaptured++] = p2;
+                captures[player]++;
             }
         }
-
-    long before = linesSum(changed, nChanged); // affected lines' score, board still original
-
-    cells[pos] = (int8_t)player;
-    u.pos = pos;
-    for (int i = 0; i < nCap; i += 2) {
-        cells[capList[i]] = EMPTY;
-        cells[capList[i + 1]] = EMPTY;
-        u.captured[u.nCaptured++] = capList[i];
-        u.captured[u.nCaptured++] = capList[i + 1];
-        captures[player]++;
     }
 
     // Double-three is forbidden — UNLESS the move captures (subject appendix).
     if (u.nCaptured == 0 && countFreeThrees(x, y, player) >= 2) {
-        cells[pos] = EMPTY; // revert; alignScore was not touched
+        cells[pos] = EMPTY;
         u = Undo{};
         return false;
     }
 
-    u.scoreDelta = linesSum(changed, nChanged) - before;
-    alignScore += u.scoreDelta;
     u.ok = true;
     return true;
 }
@@ -121,7 +64,6 @@ void Goban::undo(const Undo& u) {
     int opp = other(u.player);
     for (int i = 0; i < u.nCaptured; ++i) cells[u.captured[i]] = (int8_t)opp;
     captures[u.player] -= u.nCaptured / 2;
-    alignScore -= u.scoreDelta;
 }
 
 bool Goban::isLegal(int x, int y, int player) {

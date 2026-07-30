@@ -28,7 +28,6 @@ struct Undo {
     int player = 0;       // who played it
     int captured[16];     // positions of stones removed by this move (always in pairs)
     int nCaptured = 0;    // number of stones captured (2 x pairs)
-    long scoreDelta = 0;  // change to alignScore, to reverse on undo
     bool ok = false;      // false => the move was illegal / nothing changed
 };
 
@@ -36,17 +35,12 @@ class Goban {
 public:
     std::array<int8_t, AREA> cells{};        // EMPTY by default
     std::array<int, 3> captures{{0, 0, 0}};  // captures[p] = pairs captured BY player p
-    long alignScore = 0;                     // running alignment score, Black's point of view
 
     static bool inb(int x, int y) { return x >= 0 && x < N && y >= 0 && y < N; }
     int at(int x, int y) const { return inb(x, y) ? cells[y * N + x] : -1; } // -1 = off board
 
-    // Sum of run values over the whole board, from Black's point of view (maintained
-    // incrementally in set()/play()/undo(); the search reads this instead of rescanning).
-    long alignmentScore() const { return alignScore; }
-
     // Raw placement with no rule checks — for setting up positions/tests only.
-    void set(int x, int y, int c);
+    void set(int x, int y, int c) { cells[y * N + x] = (int8_t)c; }
 
     // Play a move. Returns false and changes nothing if the move is illegal
     // (off board, occupied, or an uncaptured double-three). Fills `u` for undo.
@@ -74,8 +68,6 @@ private:
     void gatherFive(int x, int y, int player, std::vector<int>& out) const;
     bool fiveIsBreakable(int x, int y, int player) const;
     bool stoneInCapturablePair(int pos, int victim, int opp) const;
-    long lineScore(int x, int y, int dx, int dy) const;      // signed run value of one full line
-    long linesSum(const int* changed, int n) const;         // summed over lines through changed cells
 };
 
 } // namespace gk
