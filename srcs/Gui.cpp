@@ -270,10 +270,10 @@ void Gui::drawBoard(Game& g, const Layout& L, bool debug, std::vector<std::pair<
             auto p = pix(pv[i].first, pv[i].second);
             int who = (n % 2 == 0) ? g.toMove : other(g.toMove);
             disc(p.x, p.y, L.stoneR * 0.82f,
-                 who == BLACK ? sf::Color(120, 123, 130, 150) : sf::Color(250, 250, 250, 185),
-                 who == WHITE ? 1.f : 0.f, sf::Color(150, 150, 150, 160));
+                 who == BLACK ? sf::Color(96, 99, 106, 225) : sf::Color(240, 242, 245, 205),
+                 1.6f, sf::Color(170, 174, 182, 220)); // rim on both so the dark (black) ghost still reads
             centerText(std::to_string(n + 1), p.x, p.y, (unsigned)std::max(9.f, L.stoneR * 0.9f),
-                       who == BLACK ? sf::Color(230, 230, 230) : sf::Color(45, 45, 45));
+                       who == BLACK ? sf::Color(236, 237, 241) : sf::Color(38, 39, 43));
             ++n;
         }
     }
