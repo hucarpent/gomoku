@@ -24,21 +24,21 @@ std::filesystem::path executableDirectory() {
 
 // Neutral palette (white / gray / black), tuned to sit together as one system.
 namespace col {
-const sf::Color bg(242, 242, 242);
-const sf::Color panel(234, 234, 234);
-const sf::Color separator(212, 212, 212);
-const sf::Color boardBg(250, 250, 250);
-const sf::Color gridLine(160, 160, 160);
-const sf::Color star(125, 125, 125);
-const sf::Color ink(45, 45, 45);
-const sf::Color label(140, 140, 140);
-const sf::Color dim(120, 120, 120);
-const sf::Color blackStone(38, 38, 38);
-const sf::Color whiteStone(252, 252, 252);
-const sf::Color stoneEdge(150, 150, 150);
-const sf::Color btn(224, 224, 224), btnHover(206, 206, 206), btnText(55, 55, 55);
-const sf::Color primary(64, 64, 64), primaryText(245, 245, 245);
-const sf::Color marker(96, 96, 96);
+const sf::Color bg(24, 25, 27);          // window (near-black)
+const sf::Color panel(33, 35, 38);       // info panel
+const sf::Color separator(58, 61, 66);
+const sf::Color boardBg(46, 48, 53);     // dark slate board
+const sf::Color gridLine(98, 102, 108);
+const sf::Color star(120, 124, 131);
+const sf::Color ink(228, 230, 234);      // primary text (light)
+const sf::Color label(150, 154, 161);    // small labels
+const sf::Color dim(140, 144, 151);
+const sf::Color blackStone(22, 23, 26);  // near-black (drawn with a rim so it reads on dark)
+const sf::Color whiteStone(236, 238, 241);
+const sf::Color stoneEdge(110, 114, 121); // stone rim, visible on the dark board
+const sf::Color btn(52, 55, 60), btnHover(70, 74, 80), btnText(220, 223, 228);
+const sf::Color primary(122, 126, 134), primaryText(20, 22, 25); // selected/primary: light fill, dark text
+const sf::Color marker(150, 156, 166);
 } // namespace col
 
 static const char* side(int c) { return c == BLACK ? "Black" : "White"; }
@@ -127,7 +127,7 @@ void Gui::rect(sf::FloatRect r, sf::Color fill) {
     window.draw(box);
 }
 void Gui::button(const Button& b, bool hover, bool primary) {
-    rect(b.rect, primary ? (hover ? sf::Color(48, 48, 48) : col::primary) : (hover ? col::btnHover : col::btn));
+    rect(b.rect, primary ? (hover ? sf::Color(146, 150, 158) : col::primary) : (hover ? col::btnHover : col::btn));
     centerText(b.label, b.rect.position.x + b.rect.size.x / 2.f, b.rect.position.y + b.rect.size.y / 2.f,
                (unsigned)std::clamp(b.rect.size.y * 0.40f, 14.f, 26.f), primary ? col::primaryText : col::btnText);
 }
@@ -249,7 +249,7 @@ void Gui::drawBoard(Game& g, const Layout& L, bool debug, std::vector<std::pair<
             int c = g.board.at(x, y);
             if (c == EMPTY) continue;
             auto p = pix(x, y);
-            if (c == BLACK) disc(p.x, p.y, L.stoneR, col::blackStone);
+            if (c == BLACK) disc(p.x, p.y, L.stoneR, col::blackStone, 1.f, col::stoneEdge);
             else disc(p.x, p.y, L.stoneR, col::whiteStone, 1.f, col::stoneEdge);
         }
     if (g.lastX >= 0) {
@@ -267,7 +267,7 @@ void Gui::drawBoard(Game& g, const Layout& L, bool debug, std::vector<std::pair<
             auto p = pix(pv[i].first, pv[i].second);
             int who = (i % 2 == 0) ? g.toMove : other(g.toMove);
             disc(p.x, p.y, L.stoneR * 0.82f,
-                 who == BLACK ? sf::Color(38, 38, 38, 120) : sf::Color(250, 250, 250, 185),
+                 who == BLACK ? sf::Color(120, 123, 130, 150) : sf::Color(250, 250, 250, 185),
                  who == WHITE ? 1.f : 0.f, sf::Color(150, 150, 150, 160));
             centerText(std::to_string((int)i + 1), p.x, p.y, (unsigned)std::max(9.f, L.stoneR * 0.9f),
                        who == BLACK ? sf::Color(230, 230, 230) : sf::Color(45, 45, 45));
@@ -391,7 +391,7 @@ void Gui::drawBanner(Game& g, const Layout& L, const std::vector<Button>& endBtn
     bool draw = g.state == G_DRAW;
     int shown = g.state == G_BLACK_WON ? BLACK : g.state == G_WHITE_WON ? WHITE : g.toMove;
     float bcx = L.bx + L.bw / 2.f;
-    rect({{L.bx, L.by + L.bh * 0.30f}, {L.bw, L.bh * 0.40f}}, sf::Color(248, 248, 248, 226));
+    rect({{L.bx, L.by + L.bh * 0.30f}, {L.bw, L.bh * 0.40f}}, sf::Color(14, 15, 18, 224));
     centerText(draw ? "Draw" : std::string(side(shown)) + " wins", bcx, L.by + L.bh * 0.40f,
                (unsigned)std::clamp(L.bw * 0.085f, 26.f, 58.f), col::ink);
     centerText(g.winReason, bcx, L.by + L.bh * 0.485f, (unsigned)std::clamp(L.bw * 0.04f, 14.f, 22.f), col::dim);
