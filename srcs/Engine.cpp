@@ -201,24 +201,23 @@ void Engine::orderMoves(std::vector<int>& moves, int player) const {
 
 // ---- search --------------------------------------------------------------
 
-bool Engine::outOfTime() {
-    if ((++nodes & 1023) != 0) return timedOut; // check the clock only every 1024 nodes
-    double ms = std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - start).count();
-    if (ms >= timeLimitMs) timedOut = true;
-    return timedOut;
-}
-
 // Negamax alpha-beta. Returns the score from `player`'s point of view.
 int Engine::alphabeta(int depth, int alpha, int beta, int player, int ply) {
     pvLen_[ply] = 0;
-    if (outOfTime()) return evaluate(*board, player);
+    ++nodes; // count the node -- a fixed depth is the only limit now, there is no time abort
     if (depth == 0) return evaluate(*board, player);
 
     std::vector<int> moves = candidates(*board);
+    if (ply == 0 && forcedRoot_ >= 0 && board->cells[forcedRoot_] == EMPTY &&
+        std::find(moves.begin(), moves.end(), forcedRoot_) == moves.end())
+        moves.push_back(forcedRoot_); // always score the actually-played move, so rating can grade it
     if (moves.empty()) return evaluate(*board, player);
     orderMoves(moves, player);
-    if (ply > 0 && (int)moves.size() > topK) moves.resize(topK); // keep only the best few
+    // Bound the ROOT fan-out too, so a dense position can't balloon to seconds. Only for the live move
+    // (forcedRoot_ < 0); the grading search (forcedRoot_ >= 0) keeps every root move so it can score the
+    // one actually played. Safe: interior nodes already keep only 4, so the best move is always in the top 16.
+    if (ply == 0 && forcedRoot_ < 0 && (int)moves.size() > rootTopK) moves.resize(rootTopK);
+    if (ply > 0 && (int)moves.size() > topK) moves.resize(topK); // keep only the best few (never at the root)
     if (ply == 0) rootScores_.clear();
 
     int opp = other(player), best = -INF;
@@ -235,7 +234,6 @@ int Engine::alphabeta(int depth, int alpha, int beta, int player, int ply) {
         }
         board->undo(u);
 
-        if (timedOut) return best > -INF ? best : val;
         if (ply == 0) rootScores_.push_back({pos, val});
         if (val > best) {
             best = val;
@@ -249,8 +247,9 @@ int Engine::alphabeta(int depth, int alpha, int beta, int player, int ply) {
     return best;
 }
 
-SearchResult Engine::search(Goban& g, int player) {
+SearchResult Engine::search(Goban& g, int player, int forceRoot) {
     board = &g;
+    forcedRoot_ = forceRoot;
     nodes = 0;
     start = std::chrono::steady_clock::now();
 
@@ -262,10 +261,8 @@ SearchResult Engine::search(Goban& g, int player) {
     res.y = rootMoves[0] / N; // fallback move
 
     std::vector<std::pair<int, int>> rootDone;
-    for (int d = 1; d <= maxDepth; ++d) { // iterative deepening
-        timedOut = false;
+    for (int d = 1; d <= maxDepth; ++d) { // iterative deepening to the fixed depth (no time abort)
         int s = alphabeta(d, -INF, INF, player, 0);
-        if (timedOut) break;               // discard an unfinished depth
         if (pvLen_[0] > 0) {
             res.x = pvMove_[0][0] % N;
             res.y = pvMove_[0][0] / N;
@@ -275,14 +272,12 @@ SearchResult Engine::search(Goban& g, int player) {
             for (int i = 0; i < pvLen_[0]; ++i) pvLine_.push_back({pvMove_[0][i] % N, pvMove_[0][i] / N});
             rootDone = rootScores_;
         }
-        double ms = std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() - start).count();
-        if (ms >= timeLimitMs) break;
-        if (s >= WIN_SCORE - 1000 || s <= -(WIN_SCORE - 1000)) break; // decided
+        if (s >= WIN_SCORE - 1000 || s <= -(WIN_SCORE - 1000)) break; // decided -> no deeper search needed
     }
 
     std::sort(rootDone.begin(), rootDone.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
-    if (rootDone.size() > 8) rootDone.resize(8);
+    rootScoresFull_ = rootDone;                 // keep every move's score for move rating
+    if (rootDone.size() > 8) rootDone.resize(8); // the debug view only shows a handful
     res.rootScores = rootDone;
     res.pv = pvLine_;
     res.nodes = nodes;

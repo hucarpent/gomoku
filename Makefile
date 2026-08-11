@@ -1,7 +1,7 @@
 NAME			:= Gomoku
 
 CXX				:= c++
-CXXFLAGS		:= -Wall -Wextra -std=c++20 -O3
+CXXFLAGS		:= -Wall -Wextra -std=c++20 -O3 -pthread
 
 SRCS_DIR		:= srcs
 OBJS_DIR		:= objs

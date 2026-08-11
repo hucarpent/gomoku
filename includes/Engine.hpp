@@ -9,9 +9,9 @@
 //   - negamax alpha-beta pruning
 //   - candidate moves only near existing stones
 //   - moves ordered by a threat heuristic, capped to the best few per node
-//   - iterative deepening under a 0.5s time budget
-// No transposition table / PVS / killer moves — just the essentials that reach
-// the required depth in time.
+//   - iterative deepening to a FIXED depth (set per difficulty: Easy 2 / Medium 6 / Hard 10)
+// No transposition table / PVS / killer moves, and no time-abort — the depth is the only
+// limit; the move time is measured for display, not enforced.
 namespace gk {
 
 constexpr int INF = 1000000000; // WIN_SCORE lives in Goban.hpp (shared with the board)
@@ -33,12 +33,12 @@ struct EvalTerms {
 
 class Engine {
 public:
-    int maxDepth = 20;         // ceiling; iterative deepening usually stops earlier on time
-    double timeLimitMs = 495.0; // stay safely under the 500ms limit
+    int maxDepth = 10;         // fixed search depth (set per difficulty: Easy 2 / Medium 6 / Hard 10)
     int candidateRadius = 1;   // consider empty cells within this many cells of a stone
     int topK = 4;              // at interior nodes, search only the best K ordered moves
+    int rootTopK = 16;         // at the root, search only the best K (bounds fan-out in dense positions)
 
-    SearchResult search(Goban& g, int player);
+    SearchResult search(Goban& g, int player, int forceRoot = -1); // forceRoot: a pos the root must score (move rating)
     std::vector<int> candidates(const Goban& g) const;
     int evaluate(const Goban& g, int forPlayer) const;
 
@@ -46,11 +46,16 @@ public:
     std::vector<std::pair<int, int>> principalVariation(Goban&, int, int) const { return pvLine_; }
     EvalTerms evaluateTerms(const Goban& g, int player) const;
 
+    // Every root move's score from the last search, best first and UNtruncated
+    // (SearchResult::rootScores keeps only the top few for the debug view). The
+    // move-rating system needs a poor move's score too, so it reads this instead.
+    const std::vector<std::pair<int, int>>& lastRootScores() const { return rootScoresFull_; }
+
 private:
     Goban* board = nullptr;
-    std::chrono::steady_clock::time_point start;
+    std::chrono::steady_clock::time_point start; // set at search start, to measure res.ms for display
     long nodes = 0;
-    bool timedOut = false;
+    int forcedRoot_ = -1; // a root move the search must always score (for move rating), or -1
 
     // Triangular table that records the principal variation, for the debug view only
     // (it does not speed up the search).
@@ -58,8 +63,8 @@ private:
     int pvLen_[64] = {};
     std::vector<std::pair<int, int>> pvLine_;
     std::vector<std::pair<int, int>> rootScores_;
+    std::vector<std::pair<int, int>> rootScoresFull_; // last search's root scores, untruncated
 
-    bool outOfTime();
     int alphabeta(int depth, int alpha, int beta, int player, int ply);
     int quickScore(int x, int y, int player) const;      // threat-aware ordering score
     void orderMoves(std::vector<int>& moves, int player) const;
