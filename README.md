@@ -1,8 +1,10 @@
 # Gomoku
 
-**A [42 school](https://42.fr) project.** The goal is to write an AI that can beat human players at Gomoku.
+**A [42 school](https://42.fr) project.** The goal is to write an AI that can beat human players at Gomoku. Written in 2026 as a pair project with jskiba.
 
 This is a Gomoku game with captures, played on a 19x19 board and written in C++20 with an SFML interface. As the subject requires, the AI uses a Min-Max search at least 10 levels deep, averages less than half a second per move, and shows how long each move took.
+
+![The Details view: the AI's top moves with their win chances, and the line it expects as numbered stones](docs/screenshot.png)
 
 ## Rules
 
