@@ -50,6 +50,9 @@ public:
     // Would this move be legal (occupancy + double-three rule)?
     bool isLegal(int x, int y, int player);
 
+    // Would a stone by `player` on this empty cell capture at least one pair?
+    bool wouldCapture(int x, int y, int player) const;
+
     // Number of free-three alignments created by a stone already placed at (x,y).
     int countFreeThrees(int x, int y, int player);
 
@@ -63,7 +66,7 @@ public:
     bool hasFiveAnywhere(int player) const;
 
 private:
-    bool makesOpenFour(int x, int y, int player, int dx, int dy) const;
+    bool makesOpenFour(int x, int y, int player, int dx, int dy, int k) const;
     bool freeThreeOnAxis(int x, int y, int player, int dx, int dy);
     void gatherFive(int x, int y, int player, std::vector<int>& out) const;
     bool fiveIsBreakable(int x, int y, int player) const;

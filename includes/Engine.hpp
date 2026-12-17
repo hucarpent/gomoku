@@ -35,7 +35,7 @@ class Engine {
 public:
     int maxDepth = 10;         // fixed search depth (set per difficulty: Easy 2 / Medium 6 / Hard 10)
     int candidateRadius = 1;   // consider empty cells within this many cells of a stone
-    int topK = 4;              // at interior nodes, search only the best K ordered moves
+    int topK = 4;              // at interior nodes, search only the best K legal moves
     int rootTopK = 16;         // at the root, search only the best K (bounds fan-out in dense positions)
 
     SearchResult search(Goban& g, int player, int forceRoot = -1); // forceRoot: a pos the root must score (move rating)
@@ -65,7 +65,9 @@ private:
     std::vector<std::pair<int, int>> rootScores_;
     std::vector<std::pair<int, int>> rootScoresFull_; // last search's root scores, untruncated
 
-    int alphabeta(int depth, int alpha, int beta, int player, int ply);
+    // mustBreak: the opponent has a breakable five on the board, so `player` has this
+    // one move to break it (or to win by captures), otherwise the game is lost.
+    int alphabeta(int depth, int alpha, int beta, int player, int ply, bool mustBreak);
     int quickScore(int x, int y, int player) const;      // threat-aware ordering score
     void orderMoves(std::vector<int>& moves, int player) const;
 };

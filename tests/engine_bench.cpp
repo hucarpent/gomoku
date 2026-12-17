@@ -70,6 +70,20 @@ int main() {
         check("takes the game-winning capture", g.isCaptureWin(BLACK));
     }
 
+    {   // BLACK has a five that WHITE can break at (5,11). WHITE also has an open four, but
+        // completing it would lose: the five has to be broken first.
+        Goban g;
+        for (int x = 5; x <= 9; ++x) g.set(x, 9, BLACK);
+        g.set(5, 10, BLACK); g.set(5, 8, WHITE);
+        for (int x = 10; x <= 13; ++x) g.set(x, 3, WHITE);
+        for (int depth : {2, 6, 10}) {
+            Engine e; e.maxDepth = depth;
+            SearchResult r = e.search(g, WHITE);
+            printf("  (max depth %d) chose (%d,%d) score=%d\n", depth, r.x, r.y, r.score);
+            check("breaks the opponent's five before making its own", r.x == 5 && r.y == 11);
+        }
+    }
+
     printf("\n========== DEPTH-10 TIMING (fixed depth, no time cap) ==========\n");
     auto bench = [](const char* label, Goban& g, int toMove) {
         Engine e; e.maxDepth = 10; // Hard's fixed depth

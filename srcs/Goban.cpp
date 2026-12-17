@@ -73,30 +73,50 @@ bool Goban::isLegal(int x, int y, int player) {
     return true;
 }
 
+bool Goban::wouldCapture(int x, int y, int player) const {
+    int opp = other(player);
+    for (int a = 0; a < 4; ++a)
+        for (int s = -1; s <= 1; s += 2) {
+            int dx = AX[a][0] * s, dy = AX[a][1] * s;
+            if (at(x + dx, y + dy) == opp && at(x + 2 * dx, y + 2 * dy) == opp &&
+                at(x + 3 * dx, y + 3 * dy) == player)
+                return true;
+        }
+    return false;
+}
+
 // ---- free-three / double-three -------------------------------------------
 
 // True if there is a run of exactly 4 `player` stones through (x,y) along the
-// axis, with BOTH flanking cells empty (an "open four" — an unstoppable four).
-bool Goban::makesOpenFour(int x, int y, int player, int dx, int dy) const {
+// axis, with BOTH flanking cells empty (an "open four" — an unstoppable four),
+// and the stone `k` steps from (x,y) is part of it.
+bool Goban::makesOpenFour(int x, int y, int player, int dx, int dy, int k) const {
     int sx = x, sy = y;
     while (at(sx - dx, sy - dy) == player) { sx -= dx; sy -= dy; }
     int ex = x, ey = y;
     while (at(ex + dx, ey + dy) == player) { ex += dx; ey += dy; }
     int steps = (dx != 0) ? (ex - sx) / dx : (ey - sy) / dy; // stones-1 along axis
     if (steps + 1 != 4) return false;
+    int before = (dx != 0) ? (x - sx) / dx : (y - sy) / dy; // stones of the run behind (x,y)
+    if (k < -before || k > steps - before) return false;
     return at(sx - dx, sy - dy) == EMPTY && at(ex + dx, ey + dy) == EMPTY;
 }
 
 // A stone at (x,y) creates a free-three on an axis if some single extra stone in
 // that line would turn it into an open four. That is exactly the definition of a
-// free-three: a three that can become an unstoppable four.
+// free-three: a three that can become an unstoppable four. The extra stone must belong
+// to that four: otherwise the move had already made the four itself, which is not a three.
 bool Goban::freeThreeOnAxis(int x, int y, int player, int dx, int dy) {
-    for (int k = -4; k <= 4; ++k) {
+    int near = 0; // a three needs two more of our stones within reach: skip the rest early
+    for (int k = -3; k <= 3; ++k)
+        if (k != 0 && at(x + k * dx, y + k * dy) == player) ++near;
+    if (near < 2) return false;
+    for (int k = -3; k <= 3; ++k) {
         if (k == 0) continue;
         int cx = x + k * dx, cy = y + k * dy;
         if (!inb(cx, cy) || cells[cy * N + cx] != EMPTY) continue;
         cells[cy * N + cx] = (int8_t)player; // hypothetical 4th stone
-        bool open = makesOpenFour(x, y, player, dx, dy);
+        bool open = makesOpenFour(x, y, player, dx, dy, k);
         cells[cy * N + cx] = EMPTY;
         if (open) return true;
     }
@@ -175,8 +195,22 @@ bool Goban::fiveIsBreakable(int x, int y, int player) const {
     int opp = other(player);
     std::vector<int> five;
     gatherFive(x, y, player, five);
+    bool exposed = false;
     for (int pos : five)
-        if (stoneInCapturablePair(pos, player, opp)) return true;
+        if (stoneInCapturablePair(pos, player, opp)) { exposed = true; break; }
+    if (exposed) {
+        // A capture can hit the line and still leave five (e.g. the end of a six), so try
+        // each one: the line is broken only if no five is left standing.
+        Goban g = *this;
+        for (int p = 0; p < AREA; ++p) {
+            if (cells[p] != EMPTY || !wouldCapture(p % N, p / N, opp)) continue;
+            Undo u;
+            if (!g.play(p % N, p / N, opp, u)) continue;
+            bool broken = !g.hasFiveAnywhere(player);
+            g.undo(u);
+            if (broken) return true;
+        }
+    }
 
     if (captures[opp] == 4) { // opponent is one pair from a capture-win: any capture ends it
         for (int p = 0; p < AREA; ++p)

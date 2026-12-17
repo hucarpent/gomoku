@@ -115,6 +115,14 @@ void Game::commit(int x, int y, int player, const Undo& u, double ms, int depth,
                                               // move you're inspecting (live_ is left as-is)
     int opp = other(player);
 
+    // Checked before the pending five below: a fifth captured pair wins even if it
+    // leaves the opponent's five standing (subject, "Endgame Capture").
+    if (board.isCaptureWin(player)) {
+        state = player == BLACK ? G_BLACK_WON : G_WHITE_WON;
+        winReason = "ten stones captured";
+        return;
+    }
+
     // The opponent had a breakable five pending; this move was their chance to break it.
     if (pendingActive && pendingPlayer == opp) {
         if (board.hasFiveAnywhere(opp)) { // not broken -> the five stands, opponent wins
@@ -126,11 +134,6 @@ void Game::commit(int x, int y, int player, const Undo& u, double ms, int depth,
         pendingActive = false; // the five was broken; play continues
     }
 
-    if (board.isCaptureWin(player)) {
-        state = player == BLACK ? G_BLACK_WON : G_WHITE_WON;
-        winReason = "ten stones captured";
-        return;
-    }
     if (board.hasFive(x, y, player)) {
         if (board.isFiveWin(x, y, player)) { // unbreakable -> immediate win
             state = player == BLACK ? G_BLACK_WON : G_WHITE_WON;
@@ -267,8 +270,10 @@ void Game::aiPlay() {
 void Game::tickAi() {
     if (aiSearching_) {
         if (aiFuture_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-        SearchResult r = aiFuture_.get();
-        aiSearching_ = false;
+        aiSearching_ = false; // cleared first: get() rethrows if the search failed
+        SearchResult r;
+        try { r = aiFuture_.get(); }
+        catch (...) { r = SearchResult{}; } // e.g. out of memory -> aiApply plays a simple legal move
         if ((isLive() || isAiVsAi()) && isAiTurn() && (int)history.size() == aiKickPly_) aiApply(r); // else: reset/new move -> drop it
         return;
     }
@@ -278,10 +283,15 @@ void Game::tickAi() {
     int player = toMove, cap = depthCap(engine, aiDiff[player]);
     Goban snapshot = board;
     aiKickPly_ = (int)history.size();
-    aiFuture_ = std::async(std::launch::async, [snapshot, player, cap]() mutable {
-        Engine e; e.maxDepth = cap;
-        return e.search(snapshot, player); // searches the copy; leaves the main engine/board untouched
-    });
+    try {
+        aiFuture_ = std::async(std::launch::async, [snapshot, player, cap]() mutable {
+            Engine e; e.maxDepth = cap;
+            return e.search(snapshot, player); // searches the copy; leaves the main engine/board untouched
+        });
+    } catch (...) { // no thread available -> search on this one instead of retrying every frame
+        aiPlay();
+        return;
+    }
     aiSearching_ = true;
 }
 

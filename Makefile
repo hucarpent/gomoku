@@ -76,7 +76,7 @@ re: fclean
 
 # Rule-correctness test suite (no SFML needed).
 test: | $(OBJS_DIR)
-	$(CXX) -I includes $(CXXFLAGS) srcs/Goban.cpp tests/goban_tests.cpp -o $(OBJS_DIR)/goban_tests
+	$(CXX) -I includes $(CXXFLAGS) srcs/Goban.cpp srcs/Engine.cpp srcs/Game.cpp tests/goban_tests.cpp -o $(OBJS_DIR)/goban_tests
 	$(OBJS_DIR)/goban_tests
 
 # Search tactics + depth/speed benchmark (no SFML needed).

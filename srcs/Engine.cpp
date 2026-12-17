@@ -142,17 +142,18 @@ EvalTerms Engine::evaluateTerms(const Goban& g, int player) const {
 std::vector<int> Engine::candidates(const Goban& g) const {
     std::vector<int> out;
     bool anyStone = false;
-    for (int p = 0; p < AREA && !anyStone; ++p) anyStone = g.cells[p] != EMPTY;
+    std::array<bool, AREA> near{}; // cells within reach of a stone
+    for (int p = 0; p < AREA; ++p) {
+        if (g.cells[p] == EMPTY) continue;
+        anyStone = true;
+        int x = p % N, y = p / N;
+        for (int ny = std::max(0, y - candidateRadius); ny <= std::min(N - 1, y + candidateRadius); ++ny)
+            for (int nx = std::max(0, x - candidateRadius); nx <= std::min(N - 1, x + candidateRadius); ++nx)
+                near[ny * N + nx] = true;
+    }
     if (!anyStone) { out.push_back((N / 2) * N + (N / 2)); return out; } // first move: centre
-    for (int y = 0; y < N; ++y)
-        for (int x = 0; x < N; ++x) {
-            if (g.cells[y * N + x] != EMPTY) continue;
-            bool near = false;
-            for (int dy = -candidateRadius; dy <= candidateRadius && !near; ++dy)
-                for (int dx = -candidateRadius; dx <= candidateRadius && !near; ++dx)
-                    if ((dx || dy) && g.at(x + dx, y + dy) > 0) near = true;
-            if (near) out.push_back(y * N + x);
-        }
+    for (int p = 0; p < AREA; ++p)
+        if (near[p] && g.cells[p] == EMPTY) out.push_back(p);
     return out;
 }
 
@@ -202,10 +203,11 @@ void Engine::orderMoves(std::vector<int>& moves, int player) const {
 // ---- search --------------------------------------------------------------
 
 // Negamax alpha-beta. Returns the score from `player`'s point of view.
-int Engine::alphabeta(int depth, int alpha, int beta, int player, int ply) {
+int Engine::alphabeta(int depth, int alpha, int beta, int player, int ply, bool mustBreak) {
     pvLen_[ply] = 0;
     ++nodes; // count the node -- a fixed depth is the only limit now, there is no time abort
-    if (depth == 0) return evaluate(*board, player);
+    // A pending five isn't a settled position: look one move further to see if it gets broken.
+    if (depth <= 0 && !mustBreak) return evaluate(*board, player);
 
     std::vector<int> moves = candidates(*board);
     if (ply == 0 && forcedRoot_ >= 0 && board->cells[forcedRoot_] == EMPTY &&
@@ -216,21 +218,31 @@ int Engine::alphabeta(int depth, int alpha, int beta, int player, int ply) {
     // Bound the ROOT fan-out too, so a dense position can't balloon to seconds. Only for the live move
     // (forcedRoot_ < 0); the grading search (forcedRoot_ >= 0) keeps every root move so it can score the
     // one actually played. Safe: interior nodes already keep only 4, so the best move is always in the top 16.
-    if (ply == 0 && forcedRoot_ < 0 && (int)moves.size() > rootTopK) moves.resize(rootTopK);
-    if (ply > 0 && (int)moves.size() > topK) moves.resize(topK); // keep only the best few (never at the root)
+    // With a five to break there is no cap: the capture that breaks it may be ranked low.
+    int limit = (int)moves.size();
+    if (!mustBreak && ply == 0 && forcedRoot_ < 0) limit = rootTopK;
+    if (!mustBreak && ply > 0) limit = topK; // keep only the best few (never at the root)
     if (ply == 0) rootScores_.clear();
 
-    int opp = other(player), best = -INF;
+    int opp = other(player), best = -INF, searched = 0;
     for (int pos : moves) {
+        if (searched == limit) break;
         int x = pos % N, y = pos / N;
+        // Only a capture can break a five (the root still scores every move, for grading).
+        if (mustBreak && ply > 0 && !board->wouldCapture(x, y, player)) continue;
         Undo u;
         if (!board->play(x, y, player, u)) continue; // skip illegal (double-three)
+        ++searched;
         int val;
-        if (board->isFiveWin(x, y, player) || board->isCaptureWin(player)) {
+        pvLen_[ply + 1] = 0; // a move that ends the game has nothing after it in the PV
+        if (board->isCaptureWin(player)) {
             val = WIN_SCORE - ply; // a win: prefer sooner
-            pvLen_[ply + 1] = 0;   // terminal move: nothing follows it in the PV
+        } else if (mustBreak && board->hasFiveAnywhere(opp)) {
+            val = -(WIN_SCORE - ply); // their five still stands: lost, whatever we just made
+        } else if (board->isFiveWin(x, y, player)) {
+            val = WIN_SCORE - ply;
         } else {
-            val = -alphabeta(depth - 1, -beta, -alpha, opp, ply + 1);
+            val = -alphabeta(depth - 1, -beta, -alpha, opp, ply + 1, board->hasFive(x, y, player));
         }
         board->undo(u);
 
@@ -244,6 +256,7 @@ int Engine::alphabeta(int depth, int alpha, int beta, int player, int ply) {
         if (best > alpha) alpha = best;
         if (alpha >= beta) break; // beta cutoff — the rest can't matter
     }
+    if (searched == 0) return evaluate(*board, player); // every candidate was illegal
     return best;
 }
 
@@ -260,9 +273,10 @@ SearchResult Engine::search(Goban& g, int player, int forceRoot) {
     res.x = rootMoves[0] % N;
     res.y = rootMoves[0] / N; // fallback move
 
+    bool mustBreak = g.hasFiveAnywhere(other(player)); // the opponent's last move made a breakable five
     std::vector<std::pair<int, int>> rootDone;
     for (int d = 1; d <= maxDepth; ++d) { // iterative deepening to the fixed depth (no time abort)
-        int s = alphabeta(d, -INF, INF, player, 0);
+        int s = alphabeta(d, -INF, INF, player, 0, mustBreak);
         if (pvLen_[0] > 0) {
             res.x = pvMove_[0][0] % N;
             res.y = pvMove_[0][0] / N;
